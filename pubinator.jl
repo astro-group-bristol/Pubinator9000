@@ -860,9 +860,8 @@ const WHEEL_TEMPLATE = raw"""
     <a class="card rankings hidden" id="voteLink" href="vote.html">
       <span>Haven't voted for this draw?</span><span class="go">Vote or sign up &rarr;</span>
     </a>
-    <a class="card rankings" href="https://tomhigginson.github.io/PubLeaderboard/PubRankings_Extra.html"
-       target="_blank" rel="noopener">
-      <span>For pub rankings, see</span><span class="go">Pub Leaderboard &rarr;</span>
+    <a class="card rankings" href="rankings.html">
+      <span>Best-rated and most-wanted pubs</span><span class="go">Pub rankings &rarr;</span>
     </a>
     <div class="card">
       <h2>This draw's odds</h2>
