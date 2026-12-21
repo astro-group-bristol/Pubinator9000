@@ -76,6 +76,9 @@ jobs:
           sed "s|__GATEKEEPER_URL__|$LOCKIN_URL|" vote.html > site/vote.html
           grep -q '__GATEKEEPER_URL__' site/vote.html && { echo "::error::Gatekeeper URL not filled in."; exit 1; } || true
 
+      - name: Add rankings page
+        run: node rankings.mjs totals.csv history.csv site
+
       - name: Lock the order with today's password
         env:
           MASTER_PASSWORD: ${{ secrets.MASTER_PASSWORD }}
