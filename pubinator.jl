@@ -202,7 +202,7 @@ jval(d::AbstractDict) = "{" * join([jstr(k) * ":" * jval(v) for (k, v) in d], ",
 Weight p(1 - 1/x)^y. Returns 0 for p == 0 or x == 0 (chosen this draw).
 x may be `nothing` for a pub never chosen (then y == 0 and w = p).
 """
-function pub_weight(p::Integer, x, y::Integer)
+function pub_weight(p::Real, x, y::Integer)
     p == 0 && return 0.0
     y == 0 && return float(p)
     x == 0 && return 0.0
@@ -287,6 +287,29 @@ function handle(sock, html, on_confirm)
     end
 end
 
+# Totals file from the gatekeeper (?aggregate=csv): "# key=value,..." lines,
+# then a CSV header and one row per pub. No personal data apart from nicknames.
+function read_aggregate(path)
+    params = Dict{String,String}()
+    lines = String[]
+    for l in readlines(path)
+        s = strip(l, ['\r', '\ufeff', ' '])
+        isempty(s) && continue
+        if startswith(s, "#")
+            for kv in split(strip(s[2:end]), ',')
+                p = split(kv, '='; limit = 2)
+                length(p) == 2 && (params[String(strip(p[1]))] = String(strip(p[2])))
+            end
+        else
+            push!(lines, String(s))
+        end
+    end
+    isempty(lines) && error("Totals file '$path' is empty.")
+    header = [String(strip(h)) for h in parse_csv_line(lines[1])]
+    rows = [Dict{String,String}(zip(header, parse_csv_line(l))) for l in lines[2:end]]
+    return params, rows
+end
+
 function main(args)
     responses = nothing
     pubs_file = nothing
@@ -301,6 +324,9 @@ function main(args)
     seed = nothing
     site_dir = nothing
     lockin_url = ""
+    aggregate_file = nothing
+    vote_url = ""
+    badge = ""
 
     i = 1
     while i <= length(args)
@@ -314,21 +340,48 @@ function main(args)
         elseif a == "--seed";        seed = parse(Int, args[i+=1])
         elseif a == "--site";        site_dir = args[i+=1]
         elseif a == "--lockin-url";  lockin_url = args[i+=1]
+        elseif a == "--aggregate";   aggregate_file = args[i+=1]
+        elseif a == "--vote-url";    vote_url = args[i+=1]
+        elseif a == "--badge";       badge = args[i+=1]
         elseif a == "--no-open";     auto_open = false
         elseif a == "--dry-run";     dry_run = true
         elseif a == "--odds";        odds_only = true
         elseif a in ("-h", "--help")
-            println("Usage: julia pubinator.jl responses.csv [--pubs FILE] [--history FILE] [--column NAME] [--name-column NAME] [--addition-column NAME] [--port N] [--no-open] [--dry-run] [--odds] [--seed N] [--site DIR --lockin-url URL]")
+            println("Usage: julia pubinator.jl responses.csv [--pubs FILE] [--history FILE] [--column NAME] [--name-column NAME] [--addition-column NAME] [--port N] [--no-open] [--dry-run] [--odds] [--seed N] [--site DIR --lockin-url URL] [--aggregate FILE --vote-url URL --badge TEXT]")
             return
         elseif startswith(a, "--"); error("Unknown option $a")
         else responses = a
         end
         i += 1
     end
-    responses === nothing && error("Give the path to the Google Form responses CSV.")
+    agg_mode = aggregate_file !== nothing
+    responses === nothing && !agg_mode && error("Give the path to the Google Form responses CSV (or --aggregate FILE).")
     seed !== nothing && Random.seed!(seed)
+    history_file = something(history_file, locate("history.csv", something(responses, aggregate_file)))
+
+    # filled in by either the form branch or the totals branch below
+    canon = Dict{String,String}()
+    popularity = Dict{String,Float64}()
+    suggesters = Dict{String,Vector{Pair{String,Int}}}()   # pub => [person => count]
+    added = Set{String}()
+    waiting = String[]
+    unknown = Dict{String,Int}()
+    n_valid = 0
+    people_seen = Set{String}()
+    add_people = Dict{String,Set{String}}()
+    eligible = Set{String}()                    # totals mode: pubs with enough voters
+    ratings = Dict{String,Tuple{Float64,Int}}()
+    votes_n = Dict{String,Int}()
+    voters_n = Dict{String,Int}()
+    params = Dict{String,String}()
+    header = String[]
+    col = nothing
+    ncol = nothing
+    acol = nothing
+    use_list = true
+
+    if !agg_mode
     pubs_file = something(pubs_file, locate("pubs.txt", responses))
-    history_file = something(history_file, locate("history.csv", responses))
 
     # --- Pub list: canonical display names keyed by normalised name ---
     canon = Dict{String,String}()
@@ -377,8 +430,6 @@ function main(args)
     person_of(r) = (ncol !== nothing && ncol <= length(r) && !isempty(strip(r[ncol]))) ?
                    display_person(r[ncol]) : nothing
 
-    popularity = Dict{String,Int}()
-    suggesters = Dict{String,Vector{Pair{String,Int}}}()   # pub => [person => count]
     function credit!(k, person)
         person === nothing && return
         list = get!(suggesters, k, Pair{String,Int}[])
@@ -445,6 +496,33 @@ function main(args)
         foreach(pn -> credit!(k, pn), get(add_names, k, String[]))
     end
 
+    else
+    # --- Totals from the gatekeeper: popularity already faded, eligibility decided ---
+    params, arows = read_aggregate(aggregate_file)
+    for row in arows
+        name = String(strip(get(row, "pub", "")))
+        isempty(name) && continue
+        k = pubkey(name)
+        canon[k] = name
+        popularity[k] = something(tryparse(Float64, get(row, "popularity", "")), 0.0)
+        votes_n[k] = something(tryparse(Int, get(row, "votes", "")), 0)
+        voters_n[k] = something(tryparse(Int, get(row, "voters", "")), 0)
+        get(row, "eligible", "") == "true" && push!(eligible, k)
+        get(row, "base", "") != "true" && get(row, "listed", "") == "true" && push!(added, k)
+        rt = tryparse(Float64, get(row, "rating", ""))
+        rn = something(tryparse(Int, get(row, "ratings", "")), 0)
+        (rt !== nothing && rn > 0) && (ratings[k] = (rt, rn))
+        for part in split(get(row, "suggested_by", ""), ';')
+            part = strip(part)
+            isempty(part) && continue
+            mm = match(r"^(.*?)×(\d+)$", part)
+            nm, c = mm === nothing ? (String(part), 1) : (String(mm[1]), parse(Int, mm[2]))
+            push!(get!(suggesters, k, Pair{String,Int}[]), nm => c)
+        end
+        n_valid += votes_n[k]
+    end
+    end
+
     # --- History: y (times chosen) and x (draws since last chosen) ---
     entries = read_history(history_file)          # [(date, pub)], oldest first
     history = String[]                            # normalised pub names, oldest first
@@ -468,10 +546,12 @@ function main(args)
     # --- Weights ---
     keys_ = collect(use_list ? keys(canon) : keys(popularity))
     stats = map(keys_) do k
-        p = get(popularity, k, 0)
+        p = get(popularity, k, 0.0)
         y = get(times_chosen, k, 0)
         x = haskey(last_idx, k) ? n + 1 - last_idx[k] : nothing
-        (key = k, name = canon[k], p = p, x = x, y = y, w = pub_weight(p, x, y), isnew = k in added)
+        ok = !agg_mode || k in eligible
+        (key = k, name = canon[k], p = p, x = x, y = y, w = ok ? pub_weight(p, x, y) : 0.0,
+         isnew = k in added, ok = ok)
     end
     total = sum(s.w for s in stats; init = 0.0)
     sort!(stats, by = s -> (-s.w, s.name))
@@ -482,10 +562,16 @@ function main(args)
     println()
     println("  THE PUBINATOR  ·  Draw $draw  ·  ", Dates.format(today(), "e d U yyyy"))
     println("  ", "─"^62)
+    if agg_mode
+    println("  Votes from:        gatekeeper totals ($(basename(aggregate_file)))")
+    println("  Recent votes:      $n_valid  (each halves every $(get(params, "half_life_days", "?")) days, ",
+            "dropped after $(get(params, "cutoff_days", "?")); pubs need $(get(params, "min_voters", "?")) voters)")
+    else
     println("  Pub choices from:  \"$(header[col])\"")
     println("  Names from:        ", ncol === nothing ? "(none found; use --name-column)" : "\"$(header[ncol])\"")
     println("  Additions from:    ", acol === nothing ? "(none found; use --addition-column)" : "\"$(header[acol])\"")
     println("  Submissions:       $n_valid", ncol === nothing ? "" : " from $(length(people_seen)) people")
+    end
     println("  Pubs in the running: $in_running of $(length(stats))")
     println("  History:           $(abspath(history_file))",
             isfile(history_file) ? "" : "  (not found yet: it will be created)")
@@ -496,7 +582,8 @@ function main(args)
     end
     if !isempty(added)
         println("  New from suggestions: ",
-                join(["$(canon[k]) ($(length(add_people[k])) people)" for k in sort(collect(added))], ", "))
+                join([agg_mode ? canon[k] : "$(canon[k]) ($(length(add_people[k])) people)"
+                      for k in sort(collect(added))], ", "))
     end
     if !isempty(waiting)
         println("  Suggested once, needs a second: ", join(sort(waiting), ", "))
@@ -512,7 +599,8 @@ function main(args)
         xs = s.x === nothing ? "-" : string(s.x)
         chance = total > 0 ? 100 * s.w / total : 0.0
         nm = s.isnew ? first(s.name, 24) * " (new)" : first(s.name, 30)
-        @printf("  %-30s %10d %11s %13d %8.3f %6.1f%%\n", nm, s.p, xs, s.y, s.w, chance)
+        s.ok || (nm = first(nm, 22) * " (needs votes)")
+        @printf("  %-30s %10.2f %11s %13d %8.3f %6.1f%%\n", nm, s.p, xs, s.y, s.w, chance)
     end
     println()
 
@@ -526,10 +614,17 @@ function main(args)
         "draw"     => draw,
         "date"     => Dates.format(today(), "e d U yyyy"),
         "dryRun"   => dry_run,
-        "hasNames" => ncol !== nothing,
+        "hasNames" => agg_mode || ncol !== nothing,
+        "aggMode"  => agg_mode,
+        "voteUrl"  => vote_url,
+        "badge"    => badge,
+        "params"   => params,
         "order"    => order,
         "pubs"     => [Dict("name" => s.name, "p" => s.p, "x" => s.x, "y" => s.y,
-                            "w" => s.w, "chance" => s.w / total, "new" => s.isnew,
+                            "w" => s.w, "chance" => s.w / total, "new" => s.isnew, "ok" => s.ok,
+                            "votes" => get(votes_n, s.key, 0), "voters" => get(voters_n, s.key, 0),
+                            "rating" => haskey(ratings, s.key) ? ratings[s.key][1] : nothing,
+                            "ratings" => haskey(ratings, s.key) ? ratings[s.key][2] : 0,
                             "suggesters" => [Dict("name" => nm, "count" => c)
                                              for (nm, c) in sort(get(suggesters, s.key, Pair{String,Int}[]),
                                                                  by = pr -> (-pr.second, lowercase(pr.first)))])
@@ -722,6 +817,10 @@ const WHEEL_TEMPLATE = raw"""
   #unlockBtn:disabled { opacity: .5; cursor: default; }
   #pwmsg { margin-top: 10px; min-height: 1.2em; font-family: system-ui, sans-serif; font-size: 14px; color: #e8836f; }
   .stale { display: block; margin-top: 6px; color: #e8836f; font-family: system-ui, sans-serif; font-size: 14px; }
+  .hidden { display: none !important; }
+  .needtag { display: inline-block; font-family: system-ui, sans-serif; font-size: 10px; font-weight: 600;
+    color: #b9a78d; border: 1px dashed #5a4636; border-radius: 99px; padding: 0 6px; margin-left: 6px;
+    vertical-align: 1px; line-height: 15px; }
   #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 </style>
 </head>
@@ -758,6 +857,9 @@ const WHEEL_TEMPLATE = raw"""
     </div>
   </div>
   <aside>
+    <a class="card rankings hidden" id="voteLink" href="vote.html">
+      <span>Haven't voted for this draw?</span><span class="go">Vote or sign up &rarr;</span>
+    </a>
     <a class="card rankings" href="https://tomhigginson.github.io/PubLeaderboard/PubRankings_Extra.html"
        target="_blank" rel="noopener">
       <span>For pub rankings, see</span><span class="go">Pub Leaderboard &rarr;</span>
@@ -770,6 +872,7 @@ const WHEEL_TEMPLATE = raw"""
           <th class="rot"><span>Popularity</span></th>
           <th class="rot"><span>Draws since</span></th>
           <th class="rot"><span>Times visited</span></th>
+          <th class="rot hidden" id="ratingTh"><span>Rating</span></th>
           <th class="rot"><span>Chance</span></th>
         </tr></thead>
         <tbody id="odds"></tbody>
@@ -792,7 +895,7 @@ const WHEEL_TEMPLATE = raw"""
       <mfrac><mi>w</mi><mrow><mo>&sum;</mo><msub><mi>w</mi><mtext>all&nbsp;pubs</mtext></msub></mrow></mfrac>
     </math>
     <dl>
-      <dt><i>p</i></dt><dd><b>Popularity</b>: how many times the pub has been nominated on the form. Pubs tagged <span class="newtag">new</span> joined from the suggested additions and count one per person who suggested them.</dd>
+      <dt><i>p</i></dt><dd id="ddP"><b>Popularity</b>: how many times the pub has been nominated on the form. Pubs tagged <span class="newtag">new</span> joined from the suggested additions and count one per person who suggested them.</dd>
       <dt><i>x</i></dt><dd><b>Draws since</b> it was last picked, counted from the history (dates don't matter, so skipped weeks or two draws in one week are fine). Picked last draw means <i>x</i>&nbsp;=&nbsp;1, so <i>w</i>&nbsp;=&nbsp;0 and it can't come up twice in a row. The longer since the last visit, the closer the factor gets to 1.</dd>
       <dt><i>y</i></dt><dd><b>Times visited</b> in total. Each visit multiplies in another factor below 1. Never visited means <i>w</i>&nbsp;=&nbsp;<i>p</i>.</dd>
     </dl>
@@ -829,19 +932,35 @@ const STALE = SITE && DATA.lock && DATA.lock.date !== londonToday();
 document.getElementById("sub").innerHTML =
   `Draw ${DATA.draw} &middot; ${SITE ? esc(DATA.lock.label) : DATA.date}` +
   (DATA.dryRun ? `<span class="dry">dry run</span>` : "") +
+  (DATA.badge ? `<span class="dry">${esc(DATA.badge)}</span>` : "") +
   (STALE ? `<span class="stale">This page was built for ${esc(DATA.lock.label)}. Today's version is on its way, so check back later.</span>` : "");
 
 function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 
 // ---- odds table ----
+const SHOW_R = pubs.some(p => p.ratings > 0);
+const MINV = (DATA.params && DATA.params.min_voters) || 2;
+function fmtP(v) { return Number.isInteger(v) ? String(v) : v.toFixed(1); }
+if (SHOW_R) document.getElementById("ratingTh").classList.remove("hidden");
+if (DATA.voteUrl) { const vl = document.getElementById("voteLink"); vl.href = DATA.voteUrl; vl.classList.remove("hidden"); }
+if (DATA.aggMode) {
+  const P = DATA.params || {};
+  document.getElementById("ddP").innerHTML = `<b>Popularity</b>: members' recent votes. Each vote counts 1 when cast and ` +
+    `halves every ${P.half_life_days || 42} days; votes older than ${P.cutoff_days || 91} days are dropped. A pub needs votes ` +
+    `from at least ${MINV} different people to go on the wheel. Pubs tagged <span class="newtag">new</span> were added by members' votes.`;
+}
 const tbody = document.getElementById("odds");
 for (const p of pubs) {
   const tr = document.createElement("tr");
   if (p.w <= 0) tr.className = "zero";
   const sw = `<span class="sw" style="background:${p.color || "transparent"}"></span>`;
-  const nt = p.new ? `<span class="newtag" title="Added from suggestions">new</span>` : "";
+  let nt = p.new ? `<span class="newtag" title="Added by members' votes">new</span>` : "";
+  if (p.ok === false && p.voters > 0) {
+    nt += `<span class="needtag" title="Needs votes from at least ${MINV} people to go on the wheel">${p.voters}/${MINV}</span>`;
+  }
+  const rcell = SHOW_R ? `<td title="${p.ratings} rating${p.ratings === 1 ? "" : "s"}">${p.ratings ? "★&nbsp;" + p.rating.toFixed(1) : "&ndash;"}</td>` : "";
   tr.innerHTML = `<td>${sw}<span class="nm">${esc(p.name)}</span>${nt}<span class="tag"></span></td>` +
-                 `<td>${p.p}</td><td>${p.x ?? "&ndash;"}</td><td>${p.y}</td><td class="ch"></td>`;
+                 `<td>${fmtP(p.p)}</td><td>${p.x ?? "&ndash;"}</td><td>${p.y}</td>${rcell}<td class="ch"></td>`;
   p.row = tr; tbody.appendChild(tr);
 }
 function fmtPct(c) { return (c * 100).toFixed(c > 0 && c < 0.01 ? 2 : 1) + "%"; }
@@ -873,6 +992,7 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
 }
 function draw() {
+  if (size < 40) return;                 // not laid out yet
   const c = size / 2, R = c - 10;
   ctx.clearRect(0, 0, size, size);
   ctx.beginPath(); ctx.arc(c, c, R + 7, 0, TAU); ctx.fillStyle = "#4a3526"; ctx.fill();
@@ -968,12 +1088,13 @@ function reveal(p) {
   if (!DATA.hasNames) {
     who.textContent = "";
   } else if (p.suggesters.length === 0) {
-    who.textContent = "Nobody nominated it on the form. The wheel works in mysterious ways.";
+    who.textContent = DATA.aggMode ? "Nobody has voted for it recently. The wheel works in mysterious ways."
+                                   : "Nobody nominated it on the form. The wheel works in mysterious ways.";
   } else {
     const names = p.suggesters.map(s => `<b>${esc(s.name)}</b>` + (s.count > 1 ? ` &times;${s.count}` : ""));
     const list = names.length === 1 ? names[0]
       : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
-    who.innerHTML = `Suggested by ${list}.`;
+    who.innerHTML = `${DATA.aggMode ? "Voted for by" : "Suggested by"} ${list}.`;
   }
   const left = ORDER.length - step - 1;
   vetoBtn.disabled = left === 0;
