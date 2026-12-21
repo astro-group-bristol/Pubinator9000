@@ -76,6 +76,12 @@
       <div class="stars" id="stars" role="radiogroup" aria-label="Rating out of 5"></div>
     </div>
 
+    <div id="myRatingsBox" class="hidden">
+      <p class="small" style="margin:18px 0 6px">Your ratings (only you can see these; the site shows averages on the
+        <a href="rankings.html">rankings page</a>):</p>
+      <div class="small" id="myRatings"></div>
+    </div>
+
     <div class="actions">
       <button class="primary" id="send">Send</button>
       <button class="linkbtn" id="forget">Not you? Forget me on this device</button>
@@ -84,14 +90,17 @@
   </section>
 
   <section id="linkCard" class="card">
-    <h2 id="linkTitle">Lost your voting link?</h2>
-    <p class="small" id="linkIntro">Everyone votes with their own personal link. Enter your university email
-      and we'll send yours. New? Add a nickname too and we'll make you one.</p>
-    <label for="email">Email</label>
+    <h2 id="linkTitle">Sign up to vote</h2>
+    <p class="small" id="linkIntro">Enter your university email and pick a nickname. We'll email you a personal
+      voting link: open it, bookmark it, and you're in. Already signed up? Do the same to get your link again
+      (your nickname stays as it was).</p>
+    <label for="email">University email</label>
     <input id="email" type="email" autocomplete="email" placeholder="you@bristol.ac.uk">
-    <label for="newnick">Nickname <span class="small">(only if you're new: a first name or nickname, not your full name)</span></label>
-    <input id="newnick" type="text" maxlength="20" autocomplete="nickname">
-    <div class="actions"><button class="primary" id="sendLink">Email me my link</button></div>
+    <div id="nickBox">
+      <label for="newnick">Nickname <span class="small">(a first name or nickname, not your full name; shown on the site next to your votes)</span></label>
+      <input id="newnick" type="text" maxlength="20" autocomplete="nickname">
+    </div>
+    <div class="actions"><button class="primary" id="sendLink">Email me my voting link</button></div>
     <div class="msg" id="linkMsg"></div>
   </section>
 
@@ -102,7 +111,7 @@
         <li><b>Your nickname</b> and a random code (your link), so you get one vote per draw. The organiser can see which nickname voted for what.</li>
         <li><b>Your votes</b>, to work out the odds. Each vote fades over six weeks and is deleted after three months.</li>
         <li><b>Your ratings</b> (optional), shown only as averages. Deleted after a year.</li>
-        <li><b>Not your email address.</b> If you request a link by email, we keep only a scrambled fingerprint of it, to recognise you next time.</li>
+        <li><b>Not your email address.</b> We only use it to send your link, and keep a scrambled fingerprint of it so we can recognise you if you ask again.</li>
         <li>The website only ever shows totals, plus the nicknames of who suggested each pub.</li>
         <li>If you stop voting for six months, your details are deleted. To be removed sooner, or to see what we hold, ask the organiser.</li>
         <li>Your link is remembered in this browser only, so you don't need to open it each time.</li>
@@ -110,7 +119,7 @@
     </details>
   </section>
 
-  <p class="back"><a href="./">&larr; Back to the wheel</a></p>
+  <p class="back"><a href="./">&larr; Back to the wheel</a> &nbsp;·&nbsp; <a href="rankings.html">Pub rankings</a></p>
 </main>
 <script>
 const GATEKEEPER = "__GATEKEEPER_URL__";
@@ -125,15 +134,22 @@ const store = {
 // The personal link is .../vote.html#t=TOKEN. Take the token from the address,
 // remember it on this device, and tidy the address bar.
 let token = null;
-const m = /[#&]t=([A-Za-z0-9]{20,})/.exec(location.hash);
-if (m) { token = m[1]; store.set(token); history.replaceState(null, "", location.pathname + location.search); }
-else token = store.get();
+function takeTokenFromAddress() {
+  const m = /[#&]t=([A-Za-z0-9]{20,})/.exec(location.hash);
+  if (!m) return false;
+  token = m[1]; store.set(token); history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
+if (!takeTokenFromAddress()) token = store.get();
+// a voting link opened while this page is already open (only the #t=... part changes)
+window.addEventListener("hashchange", () => { if (takeTokenFromAddress()) { say($("linkMsg"), ""); load(); } });
 
 async function call(body) {
   const res = await fetch(GATEKEEPER, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
                                         body: JSON.stringify(body) });
   return res.json();
 }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function show(el, on) { el.classList.toggle("hidden", !on); }
 function say(el, text, kind) { el.textContent = text; el.className = "msg" + (kind ? " " + kind : ""); }
 
@@ -183,16 +199,30 @@ async function load() {
     show($("waitingBox"), s.waiting.length > 0);
     if (s.lastPub && !s.rated) { $("lastPub").textContent = s.lastPub.name; rating = null; renderStars(); show($("rateBox"), true); }
     else show($("rateBox"), false);
+    const mine = s.myRatings || [];
+    $("myRatings").innerHTML = mine.map(r => `${esc(r.pub)} (draw ${r.draw}): <span style="color:var(--brass)">${"★".repeat(r.rating)}</span>`).join("<br>");
+    show($("myRatingsBox"), mine.length > 0);
     show($("voteCard"), true);
-    $("linkTitle").textContent = "Lost your voting link?";
+    memberMode();
   } catch (e) {
     show($("loading"), false);
     noToken("Couldn't reach the Pubinator. Check your connection and refresh.");
   }
 }
+// Signed-in visitors see a small "other device" form; everyone else sees sign-up.
+function memberMode() {
+  $("linkTitle").textContent = "Voting on another device?";
+  $("linkIntro").textContent = "Enter your university email and we'll send your voting link again.";
+  show($("nickBox"), false);
+}
 function noToken(msg) {
+  show($("loading"), false);
   show($("voteCard"), false);
-  $("linkTitle").textContent = "Get your voting link";
+  $("linkTitle").textContent = "Sign up to vote";
+  $("linkIntro").textContent = "Enter your university email and pick a nickname. We'll email you a personal " +
+    "voting link: open it, bookmark it, and you're in. Already signed up? Do the same to get your link again " +
+    "(your nickname stays as it was).";
+  show($("nickBox"), true);
   if (msg) say($("linkMsg"), msg, "err");
 }
 
@@ -215,6 +245,8 @@ $("forget").addEventListener("click", () => { store.clear(); token = null; say($
 $("sendLink").addEventListener("click", async () => {
   const email = $("email").value.trim();
   if (!email) { say($("linkMsg"), "Please enter your email.", "err"); return; }
+  const signingUp = !$("nickBox").classList.contains("hidden");
+  if (signingUp && !$("newnick").value.trim()) { say($("linkMsg"), "Please pick a nickname.", "err"); $("newnick").focus(); return; }
   $("sendLink").disabled = true; say($("linkMsg"), "Sending…");
   try {
     const r = await call({ action: "requestLink", email, nickname: $("newnick").value.trim() });
