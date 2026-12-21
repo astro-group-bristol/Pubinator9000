@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pubinator · Pub rankings</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='30' fill='%234a3526'/%3E%3Cpath d='M32 34L32 7A27 27 0 0 1 55.4 20.5Z' fill='%23c0392b'/%3E%3Cpath d='M32 34L55.4 20.5A27 27 0 0 1 55.4 47.5Z' fill='%23d9a441'/%3E%3Cpath d='M32 34L55.4 47.5A27 27 0 0 1 32 61Z' fill='%232e7d5b'/%3E%3Cpath d='M32 34L32 61A27 27 0 0 1 8.6 47.5Z' fill='%233b6ea5'/%3E%3Cpath d='M32 34L8.6 47.5A27 27 0 0 1 8.6 20.5Z' fill='%238e4b8f'/%3E%3Cpath d='M32 34L8.6 20.5A27 27 0 0 1 32 7Z' fill='%23c8662b'/%3E%3Ccircle cx='32' cy='34' r='7' fill='%231b1410' stroke='%23d9a441' stroke-width='2.5'/%3E%3Cpath d='M24 0H40L32 13Z' fill='%23d9a441' stroke='%231b1410' stroke-width='1.5'/%3E%3C/svg%3E">
+<style>
+  :root { --bg: #1b1410; --panel: #261c16; --ink: #f4ead8; --muted: #b9a78d; --line: #3d2e24;
+          --brass: #d9a441; --brass-dim: #8a6a2c; --ok: #7fc79b; --bar: #3a2b21; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  body { min-height: 100vh; padding: 28px 16px 48px; display: flex; flex-direction: column; align-items: center; }
+  header { text-align: center; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: clamp(30px, 6vw, 44px); letter-spacing: .04em; color: var(--brass); font-variant: small-caps; }
+  .sub { color: var(--muted); margin-top: 4px; font-size: 15px; }
+  nav { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 6px 0 22px;
+    font-family: system-ui, sans-serif; font-size: 14px; }
+  nav a { color: var(--brass); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; }
+  nav a:hover { border-color: var(--brass-dim); background: #2d2119; }
+  main { width: min(1100px, 100%); display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "rated wanted" "rated history"; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rated" "wanted" "history"; } }
+  #rated { grid-area: rated; } #wanted { grid-area: wanted; } #historyCard { grid-area: history; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h2 { margin: 0 0 4px; font-size: 16px; color: var(--muted); font-weight: 400; font-family: system-ui, sans-serif;
+    letter-spacing: .06em; text-transform: uppercase; }
+  .note { margin: 0 0 12px; font-family: system-ui, sans-serif; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; font-family: system-ui, sans-serif; font-size: 14px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; font-variant-numeric: tabular-nums; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  td.rank { color: var(--muted); width: 1%; white-space: nowrap; }
+  tr.top td.rank { color: var(--brass); font-weight: 700; }
+  .barwrap { position: relative; height: 8px; background: var(--bar); border-radius: 99px; margin-top: 5px; min-width: 60px; }
+  .bar { position: absolute; inset: 0 auto 0 0; background: var(--brass); border-radius: 99px; }
+  .stars { color: var(--brass); letter-spacing: 1px; white-space: nowrap; }
+  .stars .off { color: #5a4636; }
+  .small { color: var(--muted); font-size: 12px; }
+  .tag { display: inline-block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+    border-radius: 99px; padding: 0 6px; margin-left: 6px; line-height: 15px; vertical-align: 1px; }
+  .tag.wheel { color: var(--ok); border: 1px solid #3f7a57; }
+  .tag.new { color: var(--ok); border: 1px solid #3f7a57; }
+  .tag.wait { color: var(--muted); border: 1px dashed #5a4636; }
+  .empty { font-family: system-ui, sans-serif; font-size: 14px; color: var(--muted); padding: 10px 0; }
+  details summary { cursor: pointer; font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pub Rankings</h1>
+  <div class="sub" id="updated"></div>
+</header>
+<nav><a href="./">&larr; The wheel</a><a href="vote.html">Vote or rate the last pub</a></nav>
+<main>
+  <section class="card" id="rated">
+    <h2>Best rated</h2>
+    <p class="note" id="ratedNote"></p>
+    <div id="ratedBody"></div>
+  </section>
+  <section class="card" id="wanted">
+    <h2>Most wanted right now</h2>
+    <p class="note" id="wantedNote"></p>
+    <div id="wantedBody"></div>
+  </section>
+  <section class="card" id="historyCard">
+    <h2>Where we've been</h2>
+    <div id="historyBody"></div>
+  </section>
+</main>
+<script>
+const DATA = __RANKINGS_DATA__;
+const P = DATA.params || {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtDate = d => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || "");
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : (d || "");
+};
+function stars(r) {
+  const full = Math.round(r);
+  return `<span class="stars" aria-label="${r.toFixed(1)} out of 5">${"★".repeat(full)}<span class="off">${"★".repeat(5 - full)}</span></span>`;
+}
+$("updated").textContent = "Updated " + DATA.updated;
+
+// --- best rated ---
+const rated = DATA.pubs.filter(p => p.ratings > 0).sort((a, b) => b.rating - a.rating || b.ratings - a.ratings);
+$("ratedNote").textContent = "Members' 1–5 star ratings of pubs we've visited. Recent ratings count more " +
+  `(each halves in weight every ${P.rating_half_life_days || 180} days), and pubs with only a few ratings are pulled ` +
+  "towards the overall average until more come in.";
+$("ratedBody").innerHTML = rated.length ? `<table><thead><tr><th></th><th>Pub</th><th class="num">Rating</th>
+  <th class="num">Ratings</th><th class="num">Visits</th></tr></thead><tbody>` +
+  rated.map((p, i) => `<tr class="${i < 3 ? "top" : ""}"><td class="rank">${i + 1}</td>
+    <td>${esc(p.name)}${p.lastVisit ? `<div class="small">Last visit ${esc(fmtDate(p.lastVisit))}</div>` : ""}</td>
+    <td class="num">${stars(p.rating)}<div class="small">${p.rating.toFixed(1)}</div></td>
+    <td class="num">${p.ratings}</td><td class="num">${p.visits}</td></tr>`).join("") + "</tbody></table>"
+  : `<div class="empty">No ratings yet. After each visit, rate the pub on the vote page.</div>`;
+
+// --- most wanted ---
+const wanted = DATA.pubs.filter(p => p.listed && p.votes > 0).sort((a, b) => b.popularity - a.popularity);
+const maxPop = Math.max(1e-9, ...wanted.map(p => p.popularity));
+$("wantedNote").textContent = `Members' votes from the last ${P.cutoff_days || 91} days. Each vote fades, halving every ` +
+  `${P.half_life_days || 42} days, and a pub needs ${P.min_voters || 2} different voter(s) to go on the wheel.`;
+$("wantedBody").innerHTML = wanted.length ? `<table><thead><tr><th></th><th>Pub</th><th class="num" title="Recent votes, faded by age">Score</th>
+  <th class="num">Voters</th></tr></thead><tbody>` +
+  wanted.map((p, i) => `<tr class="${i < 3 ? "top" : ""}"><td class="rank">${i + 1}</td>
+    <td>${esc(p.name)}${p.isNew ? `<span class="tag new">new</span>` : ""}${
+      p.lastDraw && p.lastDraw === DATA.history.length ? `<span class="tag wait">picked last draw</span>`
+      : p.onWheel ? `<span class="tag wheel">on the wheel</span>` : `<span class="tag wait">needs ${P.min_voters || 2} voters</span>`}
+      <div class="barwrap" title="Popularity ${p.popularity.toFixed(2)}"><div class="bar" style="width:${(100 * p.popularity / maxPop).toFixed(1)}%"></div></div></td>
+    <td class="num">${p.popularity.toFixed(1)}</td><td class="num">${p.voters}</td></tr>`).join("") + "</tbody></table>"
+  : `<div class="empty">No current votes yet.</div>`;
+
+// --- history ---
+const h = DATA.history;
+const row = x => `<tr><td class="rank">#${x.draw}</td><td>${esc(x.pub)}</td><td class="num small">${esc(fmtDate(x.date))}</td></tr>`;
+$("historyBody").innerHTML = h.length ? `<table><tbody>${h.slice(0, 10).map(row).join("")}</tbody></table>` +
+  (h.length > 10 ? `<details><summary>Show all ${h.length} visits</summary><table><tbody>${h.slice(10).map(row).join("")}</tbody></table></details>` : "")
+  : `<div class="empty">No draws yet.</div>`;
+</script>
+</body>
+</html>
