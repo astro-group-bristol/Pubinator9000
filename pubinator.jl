@@ -785,6 +785,9 @@ const WHEEL_TEMPLATE = raw"""
   .how dt { font-family: "Latin Modern Math", "STIX Two Math", Georgia, serif; font-size: 17px; color: var(--brass); }
   .how dd { margin: 0; color: var(--muted); }
   .how dd b { color: var(--ink); font-weight: 600; }
+  .how math.pop-eq { font-size: 19px; margin: 8px 0; color: var(--ink); }
+  .how ul.rules { margin: 8px 0 0; padding-left: 18px; }
+  .how ul.rules li { margin: 3px 0; }
   .how .note { margin: 12px 0 0; font-family: system-ui, sans-serif; font-size: 12px; color: var(--muted); }
   #result { display: none; margin-top: 18px; text-align: center; }
   #result.show { display: block; animation: rise .6s ease-out; }
@@ -944,9 +947,22 @@ if (SHOW_R) document.getElementById("ratingTh").classList.remove("hidden");
 if (DATA.voteUrl) { const vl = document.getElementById("voteLink"); vl.href = DATA.voteUrl; vl.classList.remove("hidden"); }
 if (DATA.aggMode) {
   const P = DATA.params || {};
-  document.getElementById("ddP").innerHTML = `<b>Popularity</b>: members' recent votes. Each vote counts 1 when cast and ` +
-    `halves every ${P.half_life_days || 42} days; votes older than ${P.cutoff_days || 91} days are dropped. A pub needs votes ` +
-    `from at least ${MINV} different people to go on the wheel. Pubs tagged <span class="newtag">new</span> were added by members' votes.`;
+  const half = P.half_life_days || 42, cut = P.cutoff_days || 91, newv = P.new_pub_voters || 2;
+  const people = n => n == 1 ? "1 person" : `${n} different people`;
+  document.getElementById("ddP").innerHTML =
+    `<b>Popularity</b>: the sum of members' recent votes for the pub, each one fading with age:` +
+    `<math display="block" class="pop-eq"><mi>p</mi><mo>=</mo><munder><mo>&sum;</mo><mtext>votes</mtext></munder>` +
+    `<msup><mrow><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></mrow>` +
+    `<mrow><mi>t</mi><mo>/</mo><mn>${half}</mn></mrow></msup></math>` +
+    `where <i>t</i> is the vote's age in days. A vote counts 1 when it's cast, &frac12; after ${half} days and ` +
+    `&frac14; after ${2 * half}.` +
+    `<ul class="rules">` +
+    `<li><b>Cut-off:</b> votes older than ${cut} days are dropped.</li>` +
+    `<li><b>On the wheel:</b> a pub needs current votes from ${people(MINV)}. Until then it shows ` +
+    `<span class="needtag">1/${MINV}</span> and has no chance.</li>` +
+    `<li><b>New pubs:</b> a pub that isn't on the list joins it once ${people(newv)} have voted for it, and is tagged ` +
+    `<span class="newtag">new</span>.</li>` +
+    `<li>Everyone gets one vote per draw; extra votes need the organiser's approval.</li></ul>`;
 }
 const tbody = document.getElementById("odds");
 for (const p of pubs) {
