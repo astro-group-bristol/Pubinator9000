@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pubinator · Vote</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='30' fill='%234a3526'/%3E%3Cpath d='M32 34L32 7A27 27 0 0 1 55.4 20.5Z' fill='%23c0392b'/%3E%3Cpath d='M32 34L55.4 20.5A27 27 0 0 1 55.4 47.5Z' fill='%23d9a441'/%3E%3Cpath d='M32 34L55.4 47.5A27 27 0 0 1 32 61Z' fill='%232e7d5b'/%3E%3Cpath d='M32 34L32 61A27 27 0 0 1 8.6 47.5Z' fill='%233b6ea5'/%3E%3Cpath d='M32 34L8.6 47.5A27 27 0 0 1 8.6 20.5Z' fill='%238e4b8f'/%3E%3Cpath d='M32 34L8.6 20.5A27 27 0 0 1 32 7Z' fill='%23c8662b'/%3E%3Ccircle cx='32' cy='34' r='7' fill='%231b1410' stroke='%23d9a441' stroke-width='2.5'/%3E%3Cpath d='M24 0H40L32 13Z' fill='%23d9a441' stroke='%231b1410' stroke-width='1.5'/%3E%3C/svg%3E">
+<style>
+  :root { --bg: #1b1410; --panel: #261c16; --ink: #f4ead8; --muted: #b9a78d; --line: #3d2e24;
+          --brass: #d9a441; --brass-dim: #8a6a2c; --ok: #7fc79b; --err: #e8836f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  body { min-height: 100vh; padding: 28px 16px 48px; display: flex; flex-direction: column; align-items: center; }
+  header { text-align: center; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: clamp(30px, 6vw, 44px); letter-spacing: .04em; color: var(--brass); font-variant: small-caps; }
+  .sub { color: var(--muted); margin-top: 4px; font-size: 15px; }
+  .test { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px solid var(--brass-dim);
+    border-radius: 99px; font-size: 12px; color: var(--brass); font-family: system-ui, sans-serif; vertical-align: 2px; }
+  main { width: min(560px, 100%); display: flex; flex-direction: column; gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; color: var(--muted); font-weight: 500; font-family: system-ui, sans-serif;
+    letter-spacing: .06em; text-transform: uppercase; }
+  p, label, .small { font-family: system-ui, sans-serif; }
+  p { margin: 0 0 12px; line-height: 1.5; }
+  .hello { font-size: 22px; margin: 0 0 4px; }
+  .small { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 14px 0 6px; }
+  select, input[type=text], input[type=email] { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: #140e0a; color: var(--ink); font-size: 16px; font-family: system-ui, sans-serif; }
+  select:focus, input:focus { outline: 2px solid var(--brass-dim); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip { font-family: system-ui, sans-serif; font-size: 13px; padding: 6px 10px; border-radius: 99px; cursor: pointer;
+    border: 1px dashed var(--brass-dim); background: transparent; color: var(--ink); }
+  .chip:hover { background: #2d2119; }
+  .stars { display: flex; gap: 6px; }
+  .star { font-size: 30px; line-height: 1; background: none; border: none; cursor: pointer; color: #5a4636; padding: 2px; }
+  .star.on { color: var(--brass); }
+  .actions { margin-top: 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  button.primary { padding: 11px 20px; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer;
+    background: var(--brass); color: #1b1410; border: 2px solid var(--brass); font-family: inherit; }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  .linkbtn { background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer;
+    font-family: system-ui, sans-serif; font-size: 13px; padding: 0; }
+  .msg { margin-top: 14px; font-family: system-ui, sans-serif; font-size: 15px; min-height: 1.2em; line-height: 1.5; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
+  .hidden { display: none !important; }
+  a { color: var(--brass); }
+  .back { text-align: center; font-family: system-ui, sans-serif; font-size: 14px; }
+  details summary { cursor: pointer; font-family: system-ui, sans-serif; font-size: 14px; color: var(--muted); }
+  details ul { font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); line-height: 1.55; padding-left: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>The Pubinator</h1>
+  <div class="sub">Vote for where we go next</div>
+</header>
+<main>
+  <section id="loading" class="card"><p class="small">Loading…</p></section>
+
+  <section id="voteCard" class="card hidden">
+    <p class="hello">Hi <span id="nick"></span></p>
+    <p class="small" id="weekInfo"></p>
+
+    <label for="pub">Your vote</label>
+    <select id="pub"></select>
+    <input id="other" type="text" class="hidden" maxlength="60" placeholder="Name of the pub" style="margin-top:8px">
+    <div id="waitingBox" class="hidden">
+      <p class="small" style="margin:12px 0 0">Suggestions that need one more person to join the list:</p>
+      <div class="chips" id="waiting"></div>
+    </div>
+
+    <div id="rateBox" class="hidden">
+      <label>How was <span id="lastPub"></span>? <span class="small">(optional)</span></label>
+      <div class="stars" id="stars" role="radiogroup" aria-label="Rating out of 5"></div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="send">Send</button>
+      <button class="linkbtn" id="forget">Not you? Forget me on this device</button>
+    </div>
+    <div class="msg" id="voteMsg"></div>
+  </section>
+
+  <section id="linkCard" class="card">
+    <h2 id="linkTitle">Lost your voting link?</h2>
+    <p class="small" id="linkIntro">Everyone votes with their own personal link. Enter your university email
+      and we'll send yours. New? Add a nickname too and we'll make you one.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" placeholder="you@bristol.ac.uk">
+    <label for="newnick">Nickname <span class="small">(only if you're new: a first name or nickname, not your full name)</span></label>
+    <input id="newnick" type="text" maxlength="20" autocomplete="nickname">
+    <div class="actions"><button class="primary" id="sendLink">Email me my link</button></div>
+    <div class="msg" id="linkMsg"></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>What we keep, and why</summary>
+      <ul>
+        <li><b>Your nickname</b> and a random code (your link), so you get one vote per draw. The organiser can see which nickname voted for what.</li>
+        <li><b>Your votes</b>, to work out the odds. Each vote fades over six weeks and is deleted after three months.</li>
+        <li><b>Your ratings</b> (optional), shown only as averages. Deleted after a year.</li>
+        <li><b>Not your email address.</b> If you request a link by email, we keep only a scrambled fingerprint of it, to recognise you next time.</li>
+        <li>The website only ever shows totals, plus the nicknames of who suggested each pub.</li>
+        <li>If you stop voting for six months, your details are deleted. To be removed sooner, or to see what we hold, ask the organiser.</li>
+        <li>Your link is remembered in this browser only, so you don't need to open it each time.</li>
+      </ul>
+    </details>
+  </section>
+
+  <p class="back"><a href="./">&larr; Back to the wheel</a></p>
+</main>
+<script>
+const GATEKEEPER = "__GATEKEEPER_URL__";
+const KEY = "pubinator-token";
+const $ = id => document.getElementById(id);
+const store = {
+  get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+  set(v) { try { localStorage.setItem(KEY, v); } catch (e) {} },
+  clear() { try { localStorage.removeItem(KEY); } catch (e) {} }
+};
+
+// The personal link is .../vote.html#t=TOKEN. Take the token from the address,
+// remember it on this device, and tidy the address bar.
+let token = null;
+const m = /[#&]t=([A-Za-z0-9]{20,})/.exec(location.hash);
+if (m) { token = m[1]; store.set(token); history.replaceState(null, "", location.pathname + location.search); }
+else token = store.get();
+
+async function call(body) {
+  const res = await fetch(GATEKEEPER, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                                        body: JSON.stringify(body) });
+  return res.json();
+}
+function show(el, on) { el.classList.toggle("hidden", !on); }
+function say(el, text, kind) { el.textContent = text; el.className = "msg" + (kind ? " " + kind : ""); }
+
+let rating = null;
+function renderStars() {
+  const box = $("stars"); box.innerHTML = "";
+  for (let i = 1; i <= 5; i++) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "star" + (rating && i <= rating ? " on" : ""); b.textContent = "★";
+    b.setAttribute("aria-label", i + " out of 5"); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", rating === i);
+    b.onclick = () => { rating = rating === i ? null : i; renderStars(); };
+    box.appendChild(b);
+  }
+}
+
+function fillPubs(listed, keep) {
+  const sel = $("pub"); sel.innerHTML = "";
+  const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); };
+  add("", "Choose a pub…");
+  listed.forEach(n => add(n, n));
+  add("__other__", "Something else…");
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+  show($("other"), sel.value === "__other__");
+}
+$("pub").addEventListener("change", () => { show($("other"), $("pub").value === "__other__"); if ($("pub").value === "__other__") $("other").focus(); });
+
+async function load() {
+  show($("loading"), true);
+  if (!token) { noToken(); return; }
+  try {
+    const s = await call({ action: "status", token });
+    show($("loading"), false);
+    if (!s.ok) { if (s.badToken) { store.clear(); token = null; } noToken(s.error); return; }
+    $("nick").textContent = s.nickname;
+    const extra = s.pending ? ` (${s.pending} more waiting for the organiser to approve)` : "";
+    $("weekInfo").textContent = s.counted
+      ? `You've voted ${s.counted > 1 ? s.counted + " times " : ""}for draw ${s.draw}${extra}. Another vote before the next spin needs the organiser's approval.`
+      : `You haven't voted for draw ${s.draw} yet${extra}.`;
+    fillPubs(s.listed, $("pub").value);
+    const w = $("waiting"); w.innerHTML = "";
+    s.waiting.forEach(x => {
+      const c = document.createElement("button"); c.type = "button"; c.className = "chip";
+      c.textContent = `${x.name} · ${x.voters} of ${x.needed}`;
+      c.onclick = () => { $("pub").value = "__other__"; show($("other"), true); $("other").value = x.name; };
+      w.appendChild(c);
+    });
+    show($("waitingBox"), s.waiting.length > 0);
+    if (s.lastPub && !s.rated) { $("lastPub").textContent = s.lastPub.name; rating = null; renderStars(); show($("rateBox"), true); }
+    else show($("rateBox"), false);
+    show($("voteCard"), true);
+    $("linkTitle").textContent = "Lost your voting link?";
+  } catch (e) {
+    show($("loading"), false);
+    noToken("Couldn't reach the Pubinator. Check your connection and refresh.");
+  }
+}
+function noToken(msg) {
+  show($("voteCard"), false);
+  $("linkTitle").textContent = "Get your voting link";
+  if (msg) say($("linkMsg"), msg, "err");
+}
+
+$("send").addEventListener("click", async () => {
+  const choice = $("pub").value === "__other__" ? $("other").value.trim() : $("pub").value;
+  if (!choice && rating === null) { say($("voteMsg"), "Pick a pub, a rating, or both.", "err"); return; }
+  $("send").disabled = true; say($("voteMsg"), "Sending…");
+  try {
+    const r = await call({ action: "vote", token, pub: choice, rating });
+    if (!r.ok) { say($("voteMsg"), r.error, "err"); if (r.badToken) { store.clear(); token = null; noToken(); } return; }
+    say($("voteMsg"), r.messages.join(" ") + (r.updated ? " The wheel will update in a few minutes." : ""), "ok");
+    $("other").value = ""; $("pub").value = ""; rating = null;
+    await load();
+  } catch (e) { say($("voteMsg"), "Couldn't send. Check your connection and try again.", "err"); }
+  finally { $("send").disabled = false; }
+});
+
+$("forget").addEventListener("click", () => { store.clear(); token = null; say($("voteMsg"), ""); noToken(); });
+
+$("sendLink").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!email) { say($("linkMsg"), "Please enter your email.", "err"); return; }
+  $("sendLink").disabled = true; say($("linkMsg"), "Sending…");
+  try {
+    const r = await call({ action: "requestLink", email, nickname: $("newnick").value.trim() });
+    say($("linkMsg"), r.ok ? r.message : r.error, r.ok ? "ok" : "err");
+    if (r.ok) { $("email").value = ""; $("newnick").value = ""; }
+  } catch (e) { say($("linkMsg"), "Couldn't send. Check your connection and try again.", "err"); }
+  finally { $("sendLink").disabled = false; }
+});
+
+load();
+</script>
+</body>
+</html>
